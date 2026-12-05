@@ -286,8 +286,16 @@ def create_app(
         predictor = request.app.state.predictor
         estimates: list[float | None] = [None] * len(trajectory)
         if predictor is not None:
-            with span(tracer, "inference.replay", attributes={"faultwatch.backend": backend}):
+            with (
+                metrics.replay_duration.time(),
+                span(
+                    tracer, "inference.replay", attributes={"faultwatch.backend": backend}
+                ) as trace,
+            ):
                 scores = predictor.predict_trajectory(trajectory)
+                if trace is not None:
+                    trace.set_attribute("faultwatch.replay.windows", len(scores))
+            metrics.replay_windows.inc(len(scores))
             estimates[WINDOW_SIZE - 1 :] = scores.tolist()
         return ReplayTrajectory(
             engine_id=engine_id,

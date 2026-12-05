@@ -3,11 +3,13 @@
 import argparse
 import io
 import json
+import os
 import platform
 import subprocess
 import sys
 from importlib.metadata import version
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -37,6 +39,54 @@ def telemetry_windows(telemetry: pd.DataFrame):
         np.ascontiguousarray(np.concatenate(sensors), dtype=np.float64),
         pd.MultiIndex.from_tuples(index, names=[ENGINE, CYCLE]),
     )
+
+
+def verify_replay(data: Path, bundle: Path, reference: pd.Series, labels: dict) -> dict:
+    from fastapi.testclient import TestClient
+
+    from faultwatch.api import create_app
+
+    env = {
+        "FAULTWATCH_BACKEND": "native",
+        "FAULTWATCH_DATABASE_URL": "",
+        "FAULTWATCH_REDIS_URL": "",
+        "FAULTWATCH_JWT_SECRET": "",
+        "FAULTWATCH_RATE_PER_SECOND": "",
+        "FAULTWATCH_OTLP_ENDPOINT": "",
+        "FAULTWATCH_TRACE_CONSOLE": "",
+    }
+    checked = 0
+    delta = 0.0
+    with (
+        patch.dict(os.environ, env),
+        TestClient(create_app(model_dir=bundle, replay_dir=data)) as client,
+    ):
+        assert client.get("/readyz").status_code == 200
+        catalog = client.get("/v1/replay").raise_for_status().json()
+        assert catalog["stored_telemetry"] is False
+        engines = catalog["engines"]
+        assert [engine["engine_id"] for engine in engines] == list(labels)
+        for entry in engines:
+            engine_id = entry["engine_id"]
+            body = client.get(f"/v1/replay/{engine_id}").raise_for_status().json()
+            assert body["backend"] == "native"
+            rows = body["readings"]
+            endpoint = entry["cycles"]
+            assert [row["cycle"] for row in rows] == list(range(1, endpoint + 1))
+            assert [row["actual_rul_cycles"] for row in rows] == [
+                labels[engine_id] + endpoint - row["cycle"] for row in rows
+            ]
+            assert all(row["predicted_rul_cycles"] is None for row in rows[: WINDOW_SIZE - 1])
+            scores = np.array([row["predicted_rul_cycles"] for row in rows[WINDOW_SIZE - 1 :]])
+            expected = reference.loc[engine_id].to_numpy()
+            np.testing.assert_allclose(scores, expected, rtol=0, atol=1e-4)
+            checked += len(scores)
+            delta = max(delta, float(np.max(np.abs(scores - expected))))
+    return {
+        "replay_api_engines": len(engines),
+        "replay_api_windows": checked,
+        "max_native_replay_vs_python_onnx_cycles": delta,
+    }
 
 
 def verify(data: Path, bundle: Path, executable: Path) -> dict:
@@ -82,6 +132,12 @@ def verify(data: Path, bundle: Path, executable: Path) -> dict:
     pd.testing.assert_index_equal(cli.index, latest.index)
     np.testing.assert_array_equal(cli.iloc[:, 0].to_numpy(dtype=np.float32), latest.to_numpy())
     error = latest.to_numpy(dtype=np.float64) - targets
+    replay = verify_replay(
+        data,
+        bundle,
+        pd.Series(expected, index=index),
+        dict(zip(official.index.get_level_values(ENGINE), targets, strict=True)),
+    )
     return {
         "architecture": platform.machine(),
         "system": platform.system(),
@@ -96,6 +152,7 @@ def verify(data: Path, bundle: Path, executable: Path) -> dict:
         "standalone_matches_binding": True,
         "native_endpoint_mae_cycles": float(np.mean(np.abs(error))),
         "native_endpoint_rmse_cycles": float(np.sqrt(np.mean(error**2))),
+        **replay,
     }
 
 

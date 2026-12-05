@@ -183,6 +183,11 @@ endpoints, native predictions differed from PyTorch by at most 0.000031
 cycles and produced 19.35 cycles MAE. The standalone executable and pybind11
 binding agreed at every endpoint. [Parity results](../reports/native-parity.json)
 
+The verifier now also exercises all 100 native replay API responses.
+It checks the warm-up period and NASA reference values at every cycle.
+On the M2 Pro, the 11,196 estimates in those responses matched Python ONNX
+exactly.
+
 ## M2 Pro feature and precision experiments
 
 The native microbenchmark measures complete 20-cycle windows, including

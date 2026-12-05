@@ -2,6 +2,9 @@ from hashlib import sha256
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from faultwatch.api import create_app
 from faultwatch.data import ENGINE, FD001_HASHES
@@ -28,7 +31,11 @@ def replay_data(tmp_path, monkeypatch):
 
 def test_replay_scores_causal_windows_and_uses_endpoint_truth(replay_data, model_bundle):
     bundle, _ = model_bundle
-    with TestClient(create_app(model_dir=bundle, replay_dir=replay_data)) as client:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    app = create_app(model_dir=bundle, replay_dir=replay_data, trace_provider=provider)
+    with TestClient(app) as client:
         readiness = client.get("/readyz")
         assert readiness.status_code == 200
         assert readiness.json() == {"status": "ready", "database": False, "model": True}
@@ -52,6 +59,13 @@ def test_replay_scores_causal_windows_and_uses_endpoint_truth(replay_data, model
         for stop in range(WINDOW_SIZE, len(rows) + 1):
             prefix_score = predictor.predict_latest(trajectory.iloc[:stop]).iloc[0]
             assert rows[stop - 1]["predicted_rul_cycles"] == pytest.approx(prefix_score, abs=1e-4)
+        metrics = client.get("/metrics").text
+        assert "faultwatch_replay_windows_scored_total 4.0" in metrics
+        assert "faultwatch_replay_inference_duration_seconds_count 1.0" in metrics
+        assert "faultwatch_inference_duration_seconds_count 0.0" in metrics
+        traces = [span for span in exporter.get_finished_spans() if span.name == "inference.replay"]
+        assert len(traces) == 1
+        assert traces[0].attributes["faultwatch.replay.windows"] == 4
 
 
 def test_replay_without_labels_or_model_still_serves_sensors(replay_data, tmp_path):

@@ -79,6 +79,9 @@ parity, the Terraform loopback guard, and Helm install and upgrade on kind.
 
 `make observe` adds Prometheus and a provisioned [Grafana dashboard](http://127.0.0.1:3000/d/faultwatch/faultwatch-operations).
 Replay the test engines, then run `make benchmark` to exercise the metrics.
+`Inference p95 latency` shows separate series for one stored prediction
+and a batch of replay windows. The replay window counter gives the batch
+workload size over time.
 `make cache` enables Redis for repeated predictions.
 An earlier demo records CLI ingestion and the operations dashboard.
 [Monitoring recording](https://github.com/atharvj/FaultWatch/blob/276fea1/docs/demo.mp4)
@@ -86,7 +89,7 @@ An earlier demo records CLI ingestion and the operations dashboard.
 
 Set `FAULTWATCH_OTLP_ENDPOINT` to a collector's HTTP `/v1/traces` URL or
 `FAULTWATCH_TRACE_CONSOLE=1` to see request, PostgreSQL, Redis and inference
-spans. Trace attributes contain operation names and status codes.
+spans. Replay traces also report how many windows the model scored.
 
 ## API access
 
@@ -152,14 +155,16 @@ ctest --test-dir .local/native --output-on-failure
 PYTHONPATH=.local/native/python .venv/bin/python scripts/verify_native.py
 ```
 
-For the optional API backend, run this from the host with the Compose
-database running and the exported graph in the model bundle.
+With the exported graph in the model bundle, run the browser replay with
+the C++ backend from the host.
 
 ```sh
 PYTHONPATH=.local/native/python FAULTWATCH_BACKEND=native \
-  FAULTWATCH_DATABASE_URL=postgresql+psycopg://faultwatch:faultwatch-local@127.0.0.1:55433/faultwatch \
   .venv/bin/uvicorn faultwatch.api:create_app --factory --port 8001
 ```
+
+Set `FAULTWATCH_DATABASE_URL` to the Compose database URL above to enable
+stored telemetry in that process.
 
 [Held-out parity results](../reports/native-parity.json) ·
 [Native tests on Linux ARM64 and x86-64](../reports/native-linux-ci.json) ·

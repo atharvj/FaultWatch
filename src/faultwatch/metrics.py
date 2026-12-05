@@ -36,6 +36,17 @@ class Metrics:
             buckets=DURATION_BUCKETS,
             registry=self.registry,
         )
+        self.replay_duration = Histogram(
+            "faultwatch_replay_inference_duration_seconds",
+            "Duration of scoring an engine's replay windows in one batch.",
+            buckets=DURATION_BUCKETS,
+            registry=self.registry,
+        )
+        self.replay_windows = Counter(
+            "faultwatch_replay_windows_scored",
+            "Number of complete replay windows scored.",
+            registry=self.registry,
+        )
         self.telemetry = Counter(
             "faultwatch_telemetry_events",
             "Telemetry ingest outcomes after a database transaction.",
