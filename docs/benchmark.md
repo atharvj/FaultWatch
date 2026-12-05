@@ -96,6 +96,23 @@ retained 31 and 49 cycles in order for engines 1 and 2. This lab measures
 ordering and repeated delivery on a single broker.
 [Replay results](../reports/kafka-replay.json)
 
+The batched worker passed the same restart check. A forced failure on the
+second PostgreSQL insert rolled back the first row, and an interruption
+before checkpointing redelivered four already committed rows. The restarted
+worker counted those four as duplicates and wrote the remaining 27.
+
+On the M2 Pro, four trials replayed 1,388 prepublished events per trial into
+empty tables over loopback. Batch sizes ran in 1, 16, 16, 1 order. Mean
+throughput including consumer startup was **263 vs 800 events/s**, and the
+number of transactions fell from 1,388 to 87 per trial. A partially filled
+batch waits up to 25 ms for more messages. These results cover one broker,
+one database and a single consumer.
+
+```sh
+uv run --locked --group kafka python scripts/kafka_lab.py
+uv run --locked --group kafka python scripts/kafka_lab.py --benchmark
+```
+
 ## Spark and Parquet
 
 Spark 4.3.0 running with two local workers generated and verified 64 causal

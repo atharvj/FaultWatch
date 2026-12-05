@@ -192,10 +192,12 @@ uv run --locked --group kafka python -m faultwatch.kafka_replay publish
 uv run --locked --group kafka python -m faultwatch.kafka_replay consume
 ```
 
-Engine IDs are partition keys. The worker commits offsets after the database
-transaction and accepts identical retries. The direct HTTP replay remains
-available. Run `uv run --locked --group kafka python scripts/kafka_lab.py`
-for the [restart and repeat-delivery check](../reports/kafka-replay.json).
+Engine IDs are partition keys. The worker writes up to 16 readings in one
+PostgreSQL transaction and checkpoints the next offset per partition after
+commit. Replayed rows are deduplicated by engine and cycle. Invalid or
+conflicting rows stop the batch for investigation. Use `--batch-size 1`
+for per-record commits. Run the local Kafka lab for restart and failure
+checks. [Kafka tests and timings](benchmark.md#kafka-replay-correctness)
 
 ## Spark feature export
 
