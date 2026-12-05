@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, 
 from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import SpanKind
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -34,6 +35,7 @@ MAX_KEY = 2_147_483_647
 MODEL_ENV = "FAULTWATCH_MODEL_DIR"
 BACKEND_ENV = "FAULTWATCH_BACKEND"
 DEFAULT_MODEL_DIR = Path("artifacts") / MODEL_VERSION
+DASHBOARD_DIR = Path(__file__).with_name("dashboard")
 
 PositiveKey = Annotated[int, Field(strict=True, ge=1, le=MAX_KEY)]
 Reading = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -181,6 +183,7 @@ def create_app(
     metrics = Metrics()
     app.add_middleware(TelemetryBodyLimit)
     app.add_middleware(RequestMetrics, metrics=metrics, tracer=tracer)
+    app.mount("/dashboard-assets", StaticFiles(directory=DASHBOARD_DIR))
 
     @app.get("/metrics", include_in_schema=False)
     def prometheus() -> Response:
@@ -200,7 +203,7 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
-        return FileResponse(Path(__file__).with_name("dashboard.html"), media_type="text/html")
+        return FileResponse(DASHBOARD_DIR / "index.html", media_type="text/html")
 
     @app.get("/healthz")
     def health() -> dict:

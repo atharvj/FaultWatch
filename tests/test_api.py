@@ -66,6 +66,9 @@ def test_dashboard_is_served_before_telemetry_arrives(without_services):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert "Simulated C-MAPSS FD001 telemetry" in response.text
+    script = without_services.get("/dashboard-assets/monitor.js")
+    assert script.status_code == 200
+    assert "function startPlayback" in script.text
 
 
 @pytest.fixture(scope="module")

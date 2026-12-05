@@ -1,3 +1,5 @@
+from hashlib import sha256
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -5,8 +7,10 @@ import pytest
 from faultwatch.data import (
     CYCLE,
     ENGINE,
+    FD001_HASHES,
     TELEMETRY_COLUMNS,
     add_training_labels,
+    fetch_fd001,
     read_telemetry,
     read_test_rul,
     validate_telemetry,
@@ -85,11 +89,22 @@ def test_validation_rejects_gaps_duplicates_and_invalid_sensors(telemetry):
 
 
 def test_fetch_rejects_unverified_archive(tmp_path):
-    from faultwatch.data import fetch_fd001
-
     path = tmp_path / "invalid.zip"
     path.write_bytes(b"unverified archive")
     destination = tmp_path / "download"
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         fetch_fd001(destination, path)
     assert not destination.exists()
+
+
+def test_fetch_uses_verified_local_files(tmp_path, monkeypatch):
+    for name in FD001_HASHES:
+        data = name.encode()
+        (tmp_path / name).write_bytes(data)
+        monkeypatch.setitem(FD001_HASHES, name, sha256(data).hexdigest())
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("verified local data should be reused without a request")
+
+    monkeypatch.setattr("faultwatch.data.urlopen", unexpected_download)
+    fetch_fd001(tmp_path)

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FaultWatch · Engine Health Monitor</title>
+  <link rel="stylesheet" href="/dashboard-assets/monitor.css">
+  <script type="module" src="/dashboard-assets/monitor.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div>
+      <h1>FaultWatch</h1>
+      <p>Engine Health Monitor</p>
+    </div>
+    <div class="source">
+      <strong id="source-title">NASA C-MAPSS FD001</strong>
+      <span id="source-note">Simulated C-MAPSS FD001 telemetry · replay</span>
+    </div>
+  </header>
+  <main>
+    <form id="auth" class="notice" hidden>
+      <label for="token">Read access token</label>
+      <input id="token" type="password" autocomplete="off" required>
+      <button>Connect</button>
+    </form>
+    <p id="message" class="notice" role="status" hidden></p>
+
+    <section class="controls" aria-label="Engine and playback">
+      <div class="toolbar">
+        <label id="mode-field" hidden>Data source
+          <select id="mode">
+            <option value="replay">NASA replay</option>
+            <option value="stored">Stored telemetry</option>
+          </select>
+        </label>
+        <label>Engine
+          <select id="engine" disabled><option>Loading engines…</option></select>
+        </label>
+        <div id="playback" class="playback">
+          <button class="primary" id="play" disabled>Play</button>
+          <button id="restart" disabled>Restart</button>
+          <label>Speed
+            <select id="speed">
+              <option value="5">5 cycles/s</option>
+              <option value="15" selected>15 cycles/s</option>
+              <option value="30">30 cycles/s</option>
+            </select>
+          </label>
+        </div>
+        <p class="play-state" id="play-state" role="status">Loading replay…</p>
+      </div>
+      <label id="timeline" class="timeline" for="seek">
+        <span>Replay position</span>
+        <input id="seek" type="range" min="1" max="1" value="1" disabled>
+        <output id="position" for="seek">—</output>
+      </label>
+    </section>
+
+    <section class="plot-section" aria-labelledby="life-title">
+      <div class="plot-header">
+        <div>
+          <h2 id="life-title">Operating cycles remaining</h2>
+          <p id="forecast-note">Estimates begin after 20 consecutive readings.</p>
+        </div>
+        <dl class="readouts">
+          <div>
+            <dt><span class="key"></span>Estimated</dt>
+            <dd><output id="rul">—</output> <span>cycles</span></dd>
+          </div>
+          <div id="actual-readout">
+            <dt><span class="key actual"></span>Actual</dt>
+            <dd><output id="actual">—</output> <span>cycles</span></dd>
+          </div>
+        </dl>
+      </div>
+      <canvas id="life-chart" aria-label="Estimated and actual remaining life by operating cycle" role="img"></canvas>
+      <p class="plot-caption" id="life-detail">Use the replay position control to inspect any recorded cycle.</p>
+    </section>
+
+    <section class="plot-section" aria-labelledby="sensor-title">
+      <div class="plot-header">
+        <h2 id="sensor-title">Sensor trend</h2>
+        <label>Sensor <select id="sensor"></select></label>
+      </div>
+      <canvas id="sensor-chart" aria-label="Selected sensor value by operating cycle" role="img"></canvas>
+      <p class="plot-caption" id="sensor-detail"></p>
+    </section>
+
+    <footer>
+      <details>
+        <summary>About the estimate</summary>
+        <p>The model uses the last value, average and change for each of 21 sensors over 20 consecutive cycles. Each estimate is a single value without a confidence interval.</p>
+        <p>NASA's held-out recordings stop before simulated failure. The actual line uses NASA's remaining-life label at the end of the recording, counting back one cycle at a time. This benchmark covers one simulated operating condition and degradation mode.</p>
+      </details>
+      <a href="/docs">API docs</a>
+    </footer>
+  </main>
+</body>
+</html>

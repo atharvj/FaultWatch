@@ -1,6 +1,6 @@
 FAULTWATCH_PORT ?= 8000
 
-.PHONY: setup train demo replay test stop
+.PHONY: setup train watch demo replay test stop
 
 setup:
 	uv sync --locked
@@ -8,6 +8,11 @@ setup:
 train:
 	uv run --locked faultwatch fetch
 	uv run --locked faultwatch train
+
+watch:
+	uv run --locked faultwatch fetch
+	@test -s artifacts/fd001-v1/manifest.json || uv run --locked faultwatch train
+	uv run --locked faultwatch serve --port $(FAULTWATCH_PORT)
 
 demo:
 	FAULTWATCH_PORT=$(FAULTWATCH_PORT) docker compose up --build --wait
