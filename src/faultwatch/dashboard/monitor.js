@@ -48,6 +48,7 @@ let catalog = null;
 let rows = [];
 let modelVersion = null;
 let backend = null;
+let storedCoverage = null;
 let cursor = 0;
 let hover = null;
 let bearer = '';
@@ -108,6 +109,8 @@ function render() {
         `Cycle ${row.cycle} · Estimate is ${rounded.toFixed(1)} cycles ${difference > 0 ? 'high' : 'low'}`;
     } else if (!stored() && row.cycle < windowSize) {
       lifeDetail = `Cycle ${row.cycle} · Waiting for ${windowSize} readings`;
+    } else if (storedCoverage != null && row.cycle === rows.at(-1).cycle) {
+      lifeDetail = `Cycle ${row.cycle} · ${storedCoverage} of ${windowSize} consecutive readings`;
     } else if (!modelVersion) {
       lifeDetail = `Cycle ${row.cycle} · Model unavailable. Run make train and restart the app.`;
     } else {
@@ -132,7 +135,9 @@ function render() {
   }
   const first = rows[0]?.cycle ?? 1;
   const last = rows.at(-1)?.cycle ?? 20;
-  const maxLife = Math.max(1, ...rows.flatMap(row => [row.predicted_rul_cycles, row.actual_rul_cycles]));
+  const maxLife = Math.max(1, ...rows.flatMap(
+    row => [row.predicted_rul_cycles ?? 0, row.actual_rul_cycles ?? 0],
+  ));
   const chartLife = Math.max(40, Math.ceil(maxLife / 40) * 40);
   lifeChart.locate = plot(lifeChart, visible, lifeSeries, { first, last, low: 0, high: chartLife }, index);
   sensorChart.locate = plot(
@@ -231,6 +236,7 @@ async function loadStored(signal) {
   storedEstimates = new Map(rows.filter(row => row.predicted_rul_cycles != null)
     .map(row => [row.cycle, row.predicted_rul_cycles]));
   modelVersion = prediction?.model_version;
+  storedCoverage = prediction?.status === 'insufficient_history' ? prediction.available_cycles : null;
   byId('play-state').textContent = 'Watching stored readings';
   setCursor(rows.length - 1);
 }
@@ -241,6 +247,7 @@ async function loadEngine(refresh = false) {
     stopPlayback();
     rows = [];
     modelVersion = backend = null;
+    storedCoverage = null;
     storedEstimates = new Map();
     restart.disabled = play.disabled = seek.disabled = true;
     byId('play-state').textContent = 'Loading engine…';

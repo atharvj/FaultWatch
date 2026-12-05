@@ -29,6 +29,9 @@ def replay_data(tmp_path, monkeypatch):
 def test_replay_scores_causal_windows_and_uses_endpoint_truth(replay_data, model_bundle):
     bundle, _ = model_bundle
     with TestClient(create_app(model_dir=bundle, replay_dir=replay_data)) as client:
+        readiness = client.get("/readyz")
+        assert readiness.status_code == 200
+        assert readiness.json() == {"status": "ready", "database": False, "model": True}
         catalog = client.get("/v1/replay").json()
         assert len(catalog["engines"]) == 100
         assert catalog["required_cycles"] == WINDOW_SIZE

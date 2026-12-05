@@ -220,7 +220,8 @@ def create_app(
             except SQLAlchemyError:
                 pass
         model_ready = request.app.state.predictor is not None
-        ready = db_ready and model_ready
+        replay_ready = request.app.state.database is None and request.app.state.replay is not None
+        ready = model_ready and (db_ready or replay_ready)
         response.status_code = 200 if ready else 503
         return {
             "status": "ready" if ready else "unavailable",
