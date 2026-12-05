@@ -14,6 +14,7 @@ NASA_ARCHIVE_URL = (
     "https://phm-datasets.s3.amazonaws.com/NASA/"
     "6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip"
 )
+NASA_ZENODO_URL = "https://zenodo.org/api/records/15346912/files/CMAPSSData.zip/content"
 OUTER_MEMBER = "6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip"
 OUTER_SHA256 = "c9c5dec12a945a82e8bb4446589d7fb3cc057b5e5d81fa1a12e25ee9912ad3b2"
 INNER_SHA256 = "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f"
@@ -35,6 +36,26 @@ def _verify_hash(content: bytes, expected: str, name: str) -> None:
         raise ValueError(f"SHA-256 mismatch for {name}")
 
 
+def _inner_archive(content: bytes) -> bytes:
+    if sha256(content).hexdigest() == OUTER_SHA256:
+        with ZipFile(io.BytesIO(content)) as outer:
+            content = outer.read(OUTER_MEMBER)
+    _verify_hash(content, INNER_SHA256, "CMAPSSData.zip")
+    return content
+
+
+def _download_fd001() -> bytes:
+    errors = []
+    for url in (NASA_ZENODO_URL, NASA_ARCHIVE_URL):
+        try:
+            # Only the two fixed HTTPS sources are used, with the same pinned archive hash.
+            with urlopen(url, timeout=45) as response:  # noqa: S310
+                return _inner_archive(response.read(13_000_001))
+        except (OSError, ValueError) as error:
+            errors.append(f"{url}: {error}")
+    raise ValueError("Unable to download verified FD001 data. " + " | ".join(errors))
+
+
 def fetch_fd001(destination: Path, archive_path: Path | None = None) -> None:
     """Download the NASA-listed archive or use a verified local copy."""
     if archive_path is None:
@@ -44,16 +65,9 @@ def fetch_fd001(destination: Path, archive_path: Path | None = None) -> None:
             pass
         else:
             return
-        # The downloader uses the fixed HTTPS archive URL and verifies its checksum.
-        with urlopen(NASA_ARCHIVE_URL, timeout=60) as response:  # noqa: S310
-            archive_bytes = response.read(13_000_001)
+        archive_bytes = _download_fd001()
     else:
-        archive_bytes = archive_path.read_bytes()
-
-    if sha256(archive_bytes).hexdigest() == OUTER_SHA256:
-        with ZipFile(io.BytesIO(archive_bytes)) as outer:
-            archive_bytes = outer.read(OUTER_MEMBER)
-    _verify_hash(archive_bytes, INNER_SHA256, "CMAPSSData.zip")
+        archive_bytes = _inner_archive(archive_path.read_bytes())
 
     destination.mkdir(parents=True, exist_ok=True)
     with ZipFile(io.BytesIO(archive_bytes)) as archive, TemporaryDirectory(dir=destination) as tmp:

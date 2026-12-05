@@ -7,12 +7,11 @@ high-pressure compressor degradation mode.
 NASA publishes the dataset through its [PCoE repository, dataset 6](https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/)
 and [NASA Open Data catalog](https://data.nasa.gov/dataset/cmapss-jet-engine-simulated-data).
 
-Retrieval was verified on 2026-11-23 using the [archive linked by NASA PCoE](https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip).
-The original package includes the October 2008 FD001 text files. The
-[NASA-published Zenodo record v2](https://zenodo.org/records/15346912) contains
-the byte-identical inner archive. NASA's Open Data catalog lists the license
-as unspecified. The repository references the open download and credits NASA
-while keeping the original archive and data files out of Git.
+The downloader uses the [NASA-published Zenodo record v2](https://zenodo.org/records/15346912).
+Its ZIP matches the inner archive of the original NASA PCoE package
+byte-for-byte. The loader checks the archive and the three FD001 files
+against the pinned hashes below. NASA's Open Data catalog lists the license
+as unspecified. The archive and raw data files stay out of Git.
 
 | File | SHA-256 |
 |---|---|
@@ -45,5 +44,6 @@ applies to that engine's last observed cycle. Its 100 values range from 7 to
 
 Cite A. Saxena and K. Goebel (2008), *Turbofan Engine Degradation
 Simulation Data Set*, NASA Prognostics Data Repository, NASA Ames Research
-Center. The bundled paper by Saxena, Goebel, Simon and Eklund (2008) describes
-the damage-propagation simulation.
+Center. The paper by Saxena, Goebel, Simon and Eklund (2008) describes
+the damage-propagation simulation and lists the sensor meanings used in the
+dashboard. [NASA technical report](https://ntrs.nasa.gov/api/citations/20090029214/downloads/20090029214.pdf)

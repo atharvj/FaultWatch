@@ -1,4 +1,6 @@
 from hashlib import sha256
+from io import BytesIO
+from zipfile import ZipFile
 
 import numpy as np
 import pandas as pd
@@ -8,6 +10,8 @@ from faultwatch.data import (
     CYCLE,
     ENGINE,
     FD001_HASHES,
+    NASA_ARCHIVE_URL,
+    NASA_ZENODO_URL,
     TELEMETRY_COLUMNS,
     add_training_labels,
     fetch_fd001,
@@ -108,3 +112,26 @@ def test_fetch_uses_verified_local_files(tmp_path, monkeypatch):
 
     monkeypatch.setattr("faultwatch.data.urlopen", unexpected_download)
     fetch_fd001(tmp_path)
+
+
+def test_fetch_falls_back_to_another_verified_archive(tmp_path, monkeypatch):
+    archive = BytesIO()
+    with ZipFile(archive, "w") as zipped:
+        for name in FD001_HASHES:
+            payload = name.encode()
+            zipped.writestr(name, payload)
+            monkeypatch.setitem(FD001_HASHES, name, sha256(payload).hexdigest())
+    content = archive.getvalue()
+    monkeypatch.setattr("faultwatch.data.INNER_SHA256", sha256(content).hexdigest())
+    requested = []
+
+    def download(url, *, timeout):
+        requested.append(url)
+        if url == NASA_ZENODO_URL:
+            return BytesIO(b"unverified upstream response")
+        return BytesIO(content)
+
+    monkeypatch.setattr("faultwatch.data.urlopen", download)
+    fetch_fd001(tmp_path)
+    assert requested == [NASA_ZENODO_URL, NASA_ARCHIVE_URL]
+    assert all((tmp_path / name).read_bytes() == name.encode() for name in FD001_HASHES)
