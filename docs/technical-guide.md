@@ -1,6 +1,11 @@
 # FaultWatch technical guide
 
 Start with the [dashboard quickstart](../README.md#run-it-locally).
+That workflow plays the held-out recordings in the browser. FastAPI loads
+the checked files and scores each selected engine's windows once per request
+with the configured backend. Ground truth is attached after scoring.
+Playback, scrubbing, and restarting happen in the browser without writing
+to PostgreSQL.
 
 ## Architecture
 
@@ -10,7 +15,8 @@ flowchart TD
     Data --> Train["Train and export the model"]
     Train --> Bundle["Versioned model bundle"]
     Bundle --> Inference["Python or C++ scoring"]
-    Replay -->|HTTP ingest| API["FastAPI with optional JWT"]
+    Replay -->|Read-only replay| API["FastAPI with optional JWT"]
+    Replay -.->|CLI ingest| API
     Replay -.-> Kafka["Kafka"]
     Kafka --> Consumer["Replay consumer"]
     Consumer -->|Store readings| DB[("PostgreSQL")]
@@ -38,11 +44,21 @@ models or `uv run --locked pytest -q` to run the tests.
 
 ## API behavior and tests
 
-With the dashboard running and readings loaded, check a prediction in the API.
+Use Docker Compose to process and store readings sent by the CLI or another
+client. Choose **Stored telemetry** in the dashboard to watch that path.
+This view shows estimates it observes while open. The NASA comparison is
+available in **NASA replay**.
 
 ```sh
+make train
+make demo
+make replay
 curl -fsS http://127.0.0.1:8000/v1/engines/1/prediction
 ```
+
+Run `make stop` to stop Compose and keep its database volume. The standalone
+demo does not start those containers. The Compose API mounts FD001 read-only
+for optional browser replay.
 
 Replay accepts `--engine` and `--rate` through `faultwatch replay`.
 `POST /v1/telemetry` returns `201` for new readings, `200` for identical retries
@@ -64,7 +80,9 @@ parity, the Terraform loopback guard, and Helm install and upgrade on kind.
 `make observe` adds Prometheus and a provisioned [Grafana dashboard](http://127.0.0.1:3000/d/faultwatch/faultwatch-operations).
 Replay the test engines, then run `make benchmark` to exercise the metrics.
 `make cache` enables Redis for repeated predictions.
-See the [local performance measurements](benchmark.md).
+An earlier demo records CLI ingestion and the operations dashboard.
+[Monitoring recording](https://github.com/atharvj/FaultWatch/blob/276fea1/docs/demo.mp4)
+· [Local measurements](benchmark.md)
 
 Set `FAULTWATCH_OTLP_ENDPOINT` to a collector's HTTP `/v1/traces` URL or
 `FAULTWATCH_TRACE_CONSOLE=1` to see request, PostgreSQL, Redis and inference
@@ -187,11 +205,12 @@ train and test Parquet partitions to `artifacts/fd001-parquet`. The job
 reads them back and checks every feature against the pandas pipeline.
 [Verification results](../reports/spark-parquet.json)
 
-## Ask the documentation
+## Documentation Q&A experiment
 
-The local Q&A tool retrieves public project passages from PostgreSQL with
-MiniLM embeddings and pgvector. FLAN-T5 answers with a quote and a citation
-or abstains.
+This separate experiment searches the project guide and model documentation.
+It uses MiniLM and pgvector for retrieval. FLAN-T5 answers with a quote and
+citation or abstains. It has no role in forecasting or interpreting engine
+conditions.
 
 ```sh
 docker compose --profile rag up --wait rag-db

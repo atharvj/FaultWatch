@@ -283,3 +283,9 @@ the comparison.
 ```sh
 PYTHONPATH=.local/native/python .venv/bin/python scripts/benchmark_native_http.py
 ```
+
+After adding browser replay, the same four-trial M2 Pro serving benchmark
+completed 49,498 requests with zero errors. Mean prediction p95 was 33.28 ms
+for Python ONNX and 16.23 ms for C++, at 398 and 839 requests/s respectively.
+The preflight estimates matched exactly. This workload exercises the
+PostgreSQL-backed API. Browser playback uses a separate batched request.
