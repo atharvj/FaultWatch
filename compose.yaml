@@ -38,6 +38,7 @@ services:
       <<: *app-env
       FAULTWATCH_REDIS_URL: ${FAULTWATCH_REDIS_URL:-}
       FAULTWATCH_BACKEND: ${FAULTWATCH_BACKEND:-torch}
+      FAULTWATCH_FD001_DIR: /replay-data
       FAULTWATCH_JWT_SECRET: ${FAULTWATCH_JWT_SECRET:-}
       FAULTWATCH_RATE_PER_SECOND: ${FAULTWATCH_RATE_PER_SECOND:-}
       FAULTWATCH_RATE_BURST: ${FAULTWATCH_RATE_BURST:-}
@@ -55,6 +56,7 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - ${FAULTWATCH_FD001_DIR:-./data/fd001}:/replay-data:ro
 
   redis:
     image: redis:8.12.0-alpine

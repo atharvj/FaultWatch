@@ -20,11 +20,12 @@ from sqlalchemy.engine import Engine, URL
 from sqlalchemy.exc import SQLAlchemyError
 
 from faultwatch.cache import CACHE_ENV, PredictionCache, prediction_key
-from faultwatch.data import OPERATING_SETTINGS, SENSORS
+from faultwatch.data import CYCLE, OPERATING_SETTINGS, SENSORS
 from faultwatch.db import DATABASE_ENV, connect_database, recent_readings, store_reading, telemetry
 from faultwatch.features import WINDOW_SIZE
 from faultwatch.inference import MODEL_VERSION, load_predictor
 from faultwatch.metrics import Metrics, RequestMetrics
+from faultwatch.replay_dataset import REPLAY_DATA_ENV, ReplayDataset
 from faultwatch.security import AccessPolicy, TelemetryBodyLimit
 from faultwatch.tracing import configure_tracing, span
 
@@ -74,6 +75,31 @@ class Prediction(BaseModel):
     model_version: str
 
 
+class ReplayEngine(BaseModel):
+    engine_id: int
+    cycles: int
+
+
+class ReplayCatalog(BaseModel):
+    engines: list[ReplayEngine]
+    stored_telemetry: bool
+    required_cycles: int = WINDOW_SIZE
+
+
+class ReplayReading(BaseModel):
+    cycle: int
+    sensors: list[float]
+    predicted_rul_cycles: float | None
+    actual_rul_cycles: int | None
+
+
+class ReplayTrajectory(BaseModel):
+    engine_id: int
+    backend: str | None
+    model_version: str | None
+    readings: list[ReplayReading]
+
+
 def _database(request: Request) -> Engine:
     engine = request.app.state.database
     if engine is None:
@@ -86,12 +112,16 @@ def create_app(
     model_dir: Path | None = None,
     cache_url: str | None = None,
     trace_provider: TracerProvider | None = None,
+    replay_dir: Path | None = None,
 ) -> FastAPI:
     backend = os.getenv(BACKEND_ENV, "torch")
     database = database or os.getenv(DATABASE_ENV)
     cache_url = cache_url or os.getenv(CACHE_ENV)
     model_dir = (
         model_dir if model_dir is not None else Path(os.getenv(MODEL_ENV, DEFAULT_MODEL_DIR))
+    )
+    replay_dir = (
+        replay_dir if replay_dir is not None else Path(os.getenv(REPLAY_DATA_ENV, "data/fd001"))
     )
     access = AccessPolicy()
     provider = trace_provider or configure_tracing()
@@ -105,6 +135,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.database = connect_database(database) if database else None
+        app.state.replay = None
+        if (replay_dir / "test_FD001.txt").exists():
+            try:
+                app.state.replay = ReplayDataset.load(replay_dir)
+            except (OSError, ValueError) as error:
+                logger.warning("NASA replay unavailable: %s", error)
         try:
             if backend == "onnx":
                 from faultwatch.onnx_inference import load_onnx_predictor
@@ -222,6 +258,51 @@ def create_app(
         if not rows:
             raise HTTPException(404, "Engine has no telemetry")
         return [StoredReading.model_validate(row) for row in rows]
+
+    @routes.get("/replay")
+    def replay_catalog(request: Request) -> ReplayCatalog:
+        dataset = request.app.state.replay
+        return ReplayCatalog(
+            engines=[
+                ReplayEngine(engine_id=engine, cycles=len(rows))
+                for engine, rows in dataset.trajectories.items()
+            ]
+            if dataset is not None
+            else [],
+            stored_telemetry=request.app.state.database is not None,
+        )
+
+    @routes.get("/replay/{engine_id}")
+    def replay_trajectory(engine_id: EnginePath, request: Request) -> ReplayTrajectory:
+        dataset = request.app.state.replay
+        if dataset is None or engine_id not in dataset.trajectories:
+            raise HTTPException(404, "NASA replay is unavailable for this engine")
+        trajectory = dataset.trajectories[engine_id]
+        failure_cycle = dataset.failure_cycles.get(engine_id)
+        predictor = request.app.state.predictor
+        estimates: list[float | None] = [None] * len(trajectory)
+        if predictor is not None:
+            with span(tracer, "inference.replay", attributes={"faultwatch.backend": backend}):
+                scores = predictor.predict_trajectory(trajectory)
+            estimates[WINDOW_SIZE - 1 :] = scores.tolist()
+        return ReplayTrajectory(
+            engine_id=engine_id,
+            backend=backend if predictor is not None else None,
+            model_version=predictor.model_version if predictor is not None else None,
+            readings=[
+                ReplayReading(
+                    cycle=cycle,
+                    sensors=sensors,
+                    predicted_rul_cycles=estimate,
+                    actual_rul_cycles=None if failure_cycle is None else failure_cycle - cycle,
+                )
+                for (cycle, *sensors), estimate in zip(
+                    trajectory.loc[:, [CYCLE, *SENSORS]].itertuples(index=False, name=None),
+                    estimates,
+                    strict=True,
+                )
+            ],
+        )
 
     @routes.get("/engines/{engine_id}/prediction")
     def prediction(engine_id: EnginePath, request: Request) -> Prediction:

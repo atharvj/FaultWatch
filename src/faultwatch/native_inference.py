@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
+from faultwatch.data import CYCLE, SENSORS
 from faultwatch.features import WINDOW_SIZE
 from faultwatch.onnx_inference import expected_metadata, verified_graph
 
@@ -23,6 +25,15 @@ class NativePredictor:
         ]
         sensors = np.array([row["sensors"] for row in rows], dtype=np.float64)[None, :, :]
         return float(self.engine.predict(cycles, sensors)[0])
+
+    def predict_trajectory(self, trajectory: pd.DataFrame) -> np.ndarray:
+        if len(trajectory) < WINDOW_SIZE:
+            return np.empty(0)
+        cycles = np.lib.stride_tricks.sliding_window_view(trajectory[CYCLE].to_numpy(), WINDOW_SIZE)
+        sensors = np.lib.stride_tricks.sliding_window_view(
+            trajectory.loc[:, list(SENSORS)].to_numpy(), WINDOW_SIZE, axis=0
+        ).swapaxes(1, 2)
+        return self.engine.predict(np.ascontiguousarray(cycles), np.ascontiguousarray(sensors))
 
 
 def load_native_predictor(directory: Path) -> NativePredictor:

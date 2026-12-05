@@ -135,6 +135,11 @@ class Predictor:
         predictions = np.empty(0) if features.empty else predict_cycles(self.model, features)
         return pd.Series(predictions, index=features.index, name="predicted_rul_cycles")
 
+    def predict_trajectory(self, trajectory: pd.DataFrame) -> np.ndarray:
+        """Score each complete window of a single, ordered engine trajectory."""
+        features = causal_features(trajectory)
+        return np.empty(0) if features.empty else predict_cycles(self.model, features)
+
     def predict_window(self, engine_id: int, rows: list) -> float:
         frame = pd.DataFrame(
             [(engine_id, row["cycle"], *row["settings"], *row["sensors"]) for row in rows],
