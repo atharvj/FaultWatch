@@ -13,6 +13,8 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-edi
 FROM python-base AS runtime
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends \
+        bsdutils libblkid1 libc-bin libc6 libmount1 libsmartcols1 libuuid1 \
+        login mount passwd util-linux util-linux-extra \
         libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip --disable-pip-version-check uninstall --yes setuptools wheel
