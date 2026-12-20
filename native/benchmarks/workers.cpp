@@ -3,15 +3,54 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <latch>
+#include <string_view>
+#include <sys/resource.h>
 
 namespace {
 using namespace faultwatch;
 using Clock = std::chrono::steady_clock;
+
+void benchmark_predictions(const Engine& engine, const std::vector<EngineWindow>& windows) {
+    if (windows.size() != 100) {
+        throw std::runtime_error("Expected all 100 FD001 test engines");
+    }
+    const auto predict = [&](int passes) {
+        std::array<float, 1> score;
+        double sum = 0;
+        for (int pass = 0; pass < passes; ++pass) {
+            for (const auto& window : windows) {
+                engine.predict(window.telemetry.cycles, window.telemetry.sensors, score);
+                sum += score.front();
+            }
+        }
+        return sum;
+    };
+
+    predict(10);
+    constexpr int passes = 500;
+    const auto cpu = std::clock();
+    const auto begin = Clock::now();
+    const double checksum = predict(passes);
+    const auto elapsed = std::chrono::duration<double, std::micro>(Clock::now() - begin);
+    const double cpu_ms = 1000.0 * (std::clock() - cpu) / CLOCKS_PER_SEC;
+    rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) {
+        throw std::runtime_error("Cannot measure peak resident memory");
+    }
+#ifdef __APPLE__
+    constexpr double units_per_mib = 1024 * 1024;
+#else
+    constexpr double units_per_mib = 1024;
+#endif
+    std::cout << std::setprecision(15) << cpu_ms << ',' << usage.ru_maxrss / units_per_mib
+              << ',' << elapsed.count() / (passes * windows.size()) << ',' << checksum << '\n';
+}
 
 struct DeviceReport {
     std::vector<double> submit_us;
@@ -79,8 +118,9 @@ void run(const std::shared_ptr<const Engine>& engine, const std::vector<EngineWi
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
-        std::cerr << "Usage: faultwatch-worker-bench model.onnx test_FD001.txt\n";
+    const bool direct = argc == 4 && std::string_view(argv[3]) == "--predict";
+    if (argc != 3 && !direct) {
+        std::cerr << "Usage: faultwatch-worker-bench model.onnx test_FD001.txt [--predict]\n";
         return 2;
     }
     try {
@@ -96,6 +136,10 @@ int main(int argc, char** argv) {
         const std::vector<char> bytes{std::istreambuf_iterator<char>(model),
                                       std::istreambuf_iterator<char>()};
         const auto engine = std::make_shared<const faultwatch::Engine>(bytes, 1);
+        if (direct) {
+            benchmark_predictions(*engine, windows);
+            return 0;
+        }
         std::cout << "devices,workers,queue_capacity,windows,seconds,windows_per_second,"
                      "submit_p95_us,checksum\n"
                   << std::setprecision(10);
