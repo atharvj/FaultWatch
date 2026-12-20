@@ -1,5 +1,39 @@
 # Local performance
 
+## Native regression check
+
+With Python 3.11 and CMake 3.25+ on a [supported machine](technical-guide.md),
+run from the repository root. Skip preparation if the data and ONNX model already exist.
+
+```sh
+make train
+uv run --locked --group experiments faultwatch export-onnx --output artifacts/fd001-v1/model.onnx
+.venv/bin/python scripts/compare_native.py HEAD~1 HEAD
+```
+
+Use two trusted commits with compatible engine and worker APIs. The script builds
+their native sources and headers in temporary directories with the current
+Release configuration, benchmark and ONNX Runtime. Each fresh process uses
+one thread and the same model. It warms up with 1,000 calls, then scores
+the last 20-cycle window of each of 100 FD001 test engines 500 times.
+
+The table shows medians over six alternating trials per revision. CPU time
+covers the timed loop. Latency is wall time per prediction averaged over
+that loop, including feature extraction. Peak RSS covers the whole process,
+including model loading. This can hide small allocations. Neither queueing
+nor HTTP is included. A checksum catches large output changes. Use the
+separate parity tests for correctness.
+
+Native CI compares the previous push or PR base with the checked-out build.
+Increases above 15% are marked **Review**. Adjust with `--cpu-pct`,
+`--rss-pct`, `--latency-pct` and `--trials`. Shared runners vary with load,
+so results are advisory. Repeat flagged comparisons on an idle machine.
+
+To check detection, run
+`FAULTWATCH_PERF_TEST=1 .venv/bin/python -m pytest -qs tests/test_native_performance.py`.
+A temporary repository triples inference work and retains 32 MiB in the
+candidate. The test expects all three metrics to be flagged.
+
 ## API load test
 
 Run `make observe`, `make replay`, then `make benchmark` on a trained checkout.

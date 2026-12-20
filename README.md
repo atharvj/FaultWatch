@@ -47,4 +47,5 @@ prediction is a single estimate without a confidence interval. [Evaluation](docs
 The browser replay needs only the local model and NASA data. For the
 PostgreSQL ingestion service, native C++ inference, and optional
 infrastructure, see the [technical guide](docs/technical-guide.md) and
-[serving benchmarks](docs/benchmark.md).
+[serving benchmarks](docs/benchmark.md). Native CI also
+[compares prediction speed and memory across revisions](docs/benchmark.md#native-regression-check).
