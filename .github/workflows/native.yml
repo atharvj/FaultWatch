@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
           version: "0.11.24"
@@ -53,3 +54,19 @@ jobs:
           .venv/bin/python scripts/verify_native.py
           .local/native/faultwatch-native-bench 15
           .local/native/faultwatch-worker-bench artifacts/fd001-v1/model.onnx data/fd001/test_FD001.txt
+      - name: Compare native inference (advisory)
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          if ! .venv/bin/python scripts/compare_native.py "$BASE" HEAD | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "Native comparison unavailable. See the job log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Check detection of a controlled slowdown
+        continue-on-error: true
+        if: matrix.architecture == 'x86_64'
+        env:
+          FAULTWATCH_PERF_TEST: "1"
+        run: .venv/bin/python -m pytest -qs tests/test_native_performance.py
